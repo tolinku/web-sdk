@@ -15,8 +15,8 @@ const LINK = { deep_link_path: '/product/42', appspace_id: 'app123' };
 function clientThat(behaviour: () => Promise<unknown>): HttpClient {
   return {
     baseUrl: 'https://api.example.com',
-    post: vi.fn(), get: vi.fn(), getPublic: vi.fn(), abort: vi.fn(),
-    postPublic: vi.fn().mockImplementation(behaviour),
+    get: vi.fn(), getPublic: vi.fn(), postPublic: vi.fn(), abort: vi.fn(),
+    post: vi.fn().mockImplementation(behaviour),
   } as unknown as HttpClient;
 }
 
@@ -49,7 +49,7 @@ describe('claimDeferredLink on the web', () => {
 
     expect(await d.claimDeferredLink({ appspaceId: 'app123' })).toEqual(LINK);
     expect(await d.claimDeferredLink({ appspaceId: 'app123' })).toBeNull();
-    expect(client.postPublic).toHaveBeenCalledTimes(1);
+    expect(client.post).toHaveBeenCalledTimes(1);
   });
 
   it('remembers a 404, because nothing waiting is a real answer', async () => {
@@ -58,7 +58,7 @@ describe('claimDeferredLink on the web', () => {
 
     expect(await d.claimDeferredLink({ appspaceId: 'app123' })).toBeNull();
     await d.claimDeferredLink({ appspaceId: 'app123' });
-    expect(client.postPublic).toHaveBeenCalledTimes(1);
+    expect(client.post).toHaveBeenCalledTimes(1);
   });
 
   it('does not spend the attempt when the request never landed', async () => {
@@ -69,7 +69,7 @@ describe('claimDeferredLink on the web', () => {
 
     await d.claimDeferredLink({ appspaceId: 'app123' });
     await d.claimDeferredLink({ appspaceId: 'app123' });
-    expect(client.postPublic).toHaveBeenCalledTimes(2);
+    expect(client.post).toHaveBeenCalledTimes(2);
   });
 
   it('does not spend the attempt on a misconfigured appspaceId', async () => {
@@ -80,7 +80,7 @@ describe('claimDeferredLink on the web', () => {
 
     await d.claimDeferredLink({ appspaceId: 'wrong' });
     await d.claimDeferredLink({ appspaceId: 'wrong' });
-    expect(client.postPublic).toHaveBeenCalledTimes(2);
+    expect(client.post).toHaveBeenCalledTimes(2);
     warn.mockRestore();
   });
 
@@ -90,12 +90,28 @@ describe('claimDeferredLink on the web', () => {
 
     await d.claimDeferredLink({ appspaceId: 'app123' });
     expect(await d.claimDeferredLink({ appspaceId: 'app123', force: true })).toEqual(LINK);
-    expect(client.postPublic).toHaveBeenCalledTimes(2);
+    expect(client.post).toHaveBeenCalledTimes(2);
   });
 
-  it('rejects a blank appspaceId rather than claiming against nothing', async () => {
-    const d = new Deferred(clientThat(async () => LINK));
-    await expect(d.claimDeferredLink({ appspaceId: '  ' })).rejects.toThrow(/appspaceId/);
+  it('claims with no arguments: the API key says which Appspace', async () => {
+    const client = clientThat(async () => LINK);
+    const d = new Deferred(client);
+
+    expect(await d.claimDeferredLink()).toEqual(LINK);
+    const [path, body] = (client.post as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(path).toBe('/v1/api/deferred/claim-by-signals');
+    expect(body).not.toHaveProperty('appspace_id');
+  });
+
+  it('treats a blank appspaceId as not given rather than sending it', async () => {
+    // A blank id is what an unset config value looks like. Sent, the server
+    // would read it as a wrong Appspace; left out, the key's Appspace is used.
+    const client = clientThat(async () => LINK);
+    const d = new Deferred(client);
+
+    expect(await d.claimDeferredLink({ appspaceId: '  ' })).toEqual(LINK);
+    const [, body] = (client.post as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(body).not.toHaveProperty('appspace_id');
   });
 
   it('still claims when storage is blocked, as in a private window', async () => {
@@ -119,6 +135,6 @@ describe('claimDeferredLink on the web', () => {
 
     await d.claimBySignals({ appspaceId: 'app123' });
     await d.claimBySignals({ appspaceId: 'app123' });
-    expect(client.postPublic).toHaveBeenCalledTimes(2);
+    expect(client.post).toHaveBeenCalledTimes(2);
   });
 });

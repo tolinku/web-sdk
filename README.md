@@ -146,13 +146,16 @@ if (link) {
 
 // Claim by device signal matching. Timezone, language, screen size and pixel ratio
 // are detected for you.
-const link = await tolinku.deferred.claimBySignals({
-  appspaceId: '64f0a1b2c3d4e5f60718',
-});
+const link = await tolinku.deferred.claimBySignals();
+
+// Or claim once per browser: later calls return null without asking again.
+const first = await tolinku.deferred.claimDeferredLink();
 ```
 
-`appspaceId` is your Appspace ID, not your subdomain or slug. Copy it from the dashboard
-under **Integrate** or **Settings**. It looks like `64f0a1b2c3d4e5f60718`.
+You don't need your Appspace ID: the SDK sends your API key with these calls, and the key
+already says which Appspace it belongs to. Code that passes `appspaceId` keeps working;
+if you pass it, it must be the Appspace ID of the key's own Appspace (copy it from the
+dashboard under **Settings**), not your subdomain or slug.
 
 
 ### In-App Messages
@@ -218,10 +221,29 @@ if (link) {
 const tolinku = new Tolinku({
   apiKey: 'tolk_pub_your_api_key',     // Required. Your Tolinku publishable API key.
   baseUrl: 'https://api.tolinku.com', // Optional. API base URL.
+  debug: false,                        // Optional. Turn on while developing (see below).
+  sendHello: true,                     // Optional. Set to false to skip the debug key check.
 });
 
 // Set user identity at any time
 tolinku.setUserId('user_123');
+```
+
+### Checking your setup
+
+In debug builds the SDK logs one line saying whether the key works. On the web that means
+`debug: true`: when the SDK starts, it checks your key with Tolinku once per page load and
+logs either `Tolinku ready: Appspace "Pantry" (publishable key)` or what's wrong, for
+example a revoked key or a `baseUrl` it couldn't reach. Without `debug` the check is never
+sent, so leave it off in production. To keep debug on without the check, pass
+`sendHello: false`.
+
+```typescript
+const tolinku = new Tolinku({
+  apiKey: 'tolk_pub_your_api_key',
+  // With a bundler: debug: process.env.NODE_ENV !== 'production'
+  debug: location.hostname === 'localhost',
+});
 ```
 
 ## API Reference
@@ -282,7 +304,8 @@ tolinku.setUserId('user_123');
 | Method | Description |
 |--------|-------------|
 | `claimByToken(token)` | Claim a deferred link by token |
-| `claimBySignals(options)` | Claim a deferred link by device signals |
+| `claimBySignals(options?)` | Claim a deferred link by device signals |
+| `claimDeferredLink(options?)` | Claim by device signals once per browser |
 
 ## Documentation
 

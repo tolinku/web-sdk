@@ -1,4 +1,3 @@
-import type { TolinkuConfig } from './types.js';
 import { SDK_VERSION } from './types.js';
 
 const MAX_RETRIES = 3;
@@ -10,7 +9,7 @@ export class HttpClient {
   private apiKey: string;
   private abortController: AbortController | null = null;
 
-  constructor(config: Required<TolinkuConfig>) {
+  constructor(config: { apiKey: string; baseUrl: string }) {
     this._baseUrl = config.baseUrl.replace(/\/+$/, '');
     this.apiKey = config.apiKey;
   }
@@ -97,17 +96,21 @@ export class HttpClient {
    * `url` is absolute. With `authenticated` the SDK's normal headers go along
    * (the API key); without it only Content-Type does, for a request to a host
    * taken from a URL the caller was handed, which is not necessarily ours.
+   *
+   * With `detached` the request is not cancelled by destroy(): for the debug
+   * start-up check, which must still report when an app (or React's StrictMode)
+   * destroys the instance straight after creating it.
    */
   async postOnce(
     url: string,
     body: Record<string, unknown>,
-    options: { authenticated: boolean; timeoutMs: number },
+    options: { authenticated: boolean; timeoutMs: number; detached?: boolean },
   ): Promise<{ status: number; data: unknown; tolinku: boolean } | null> {
     const controller = new AbortController();
-    const outer = this.signal;
+    const outer = options.detached ? null : this.signal;
     const onAbort = () => controller.abort();
-    if (outer.aborted) controller.abort();
-    else outer.addEventListener('abort', onAbort, { once: true });
+    if (outer?.aborted) controller.abort();
+    else outer?.addEventListener('abort', onAbort, { once: true });
     const timer = setTimeout(() => controller.abort(), options.timeoutMs);
 
     try {
@@ -131,7 +134,7 @@ export class HttpClient {
       return null;
     } finally {
       clearTimeout(timer);
-      outer.removeEventListener('abort', onAbort);
+      outer?.removeEventListener('abort', onAbort);
     }
   }
 
@@ -156,7 +159,7 @@ export class HttpClient {
     return this.parseJson<T>(res);
   }
 
-  /** POST without API key auth (for public endpoints like deferred claim) */
+  /** POST without API key auth (for public endpoints) */
   async postPublic<T>(path: string, body?: Record<string, unknown>): Promise<T> {
     const res = await this.fetchWithRetry(this._baseUrl + path, {
       method: 'POST',

@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.9.0
+
+### Added
+- `debug` option. With `debug: true` the SDK checks its API key with Tolinku
+  once when it starts and logs one line: `Tolinku ready: Appspace "Pantry"
+  (publishable key)` when the key works (with any warnings after it), or what's
+  wrong, such as a revoked key or a `baseUrl` it couldn't reach. Without
+  `debug` the check is never sent. It is one request with a 10 second limit, no
+  retries, once per page load, and it never throws or delays start-up.
+- `sendHello` option, `true` by default. `sendHello: false` turns the debug
+  check (and its line) off.
+
+### Changed
+- The Appspace ID is optional for deferred deep links. `claimBySignals()`,
+  `claimDeferredLink()` and `claimByToken()` now send the API key, and the
+  server takes the Appspace from it, so `claimDeferredLink()` with no arguments
+  is enough. Passing `appspaceId` still works as before; a blank one is now
+  left out instead of throwing, since a blank ID is what an unset config value
+  looks like.
+
 ## 0.8.3
 
 ### Changed

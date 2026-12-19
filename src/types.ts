@@ -6,7 +6,7 @@
  *
  * Keep in step with package.json. `tests/version.test.ts` fails if it drifts.
  */
-export const SDK_VERSION = '0.8.3';
+export const SDK_VERSION = '0.9.0';
 
 /** Configuration options for the Tolinku SDK */
 export interface TolinkuConfig {
@@ -14,6 +14,21 @@ export interface TolinkuConfig {
   apiKey: string;
   /** Base URL of your Tolinku domain. Defaults to https://api.tolinku.com */
   baseUrl?: string;
+  /**
+   * Debug mode, for development. Off by default.
+   *
+   * When on, the SDK checks the API key with Tolinku once as it starts and logs
+   * one line to the console saying whether the key works and which Appspace it
+   * belongs to. Leave it off in production: the web SDK never makes this check
+   * otherwise.
+   */
+  debug?: boolean;
+  /**
+   * Whether debug mode makes the start-up key check at all. Defaults to true.
+   * Set to false to turn it off (and with it the console line). Has no effect
+   * unless `debug` is on.
+   */
+  sendHello?: boolean;
 }
 
 /** Properties for custom event tracking */
@@ -124,7 +139,12 @@ export interface DeferredLink {
 
 /** Options for claiming deferred link by signals */
 export interface ClaimBySignalsOptions {
-  appspaceId: string;
+  /**
+   * Optional. The API key already says which Appspace this is, so leave it out.
+   * When given it must be the Appspace ID of the key's own Appspace (the server
+   * answers 403 when they differ). A blank value counts as not given.
+   */
+  appspaceId?: string;
   timezone?: string;
   language?: string;
   screenWidth?: number;

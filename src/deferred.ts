@@ -12,10 +12,15 @@ const CLAIMED_KEY = 'tolinku_deferred_claimed';
 export class Deferred {
   constructor(private client: HttpClient) {}
 
-  /** Claim a deferred deep link by referrer token (from Play Store referrer or clipboard) */
+  /**
+   * Claim a deferred deep link by referrer token (from Play Store referrer or clipboard).
+   *
+   * Sent with the API key, which tells the server which Appspace the token
+   * belongs to.
+   */
   async claimByToken(token: string): Promise<DeferredLink | null> {
     try {
-      return await this.client.getPublic<DeferredLink>('/v1/api/deferred/claim', { token });
+      return await this.client.get<DeferredLink>('/v1/api/deferred/claim', { token });
     } catch (err) {
       console.warn('[Tolinku] Failed to claim deferred link by token:', err);
       return null;
@@ -37,16 +42,18 @@ export class Deferred {
    *
    * Named to match the Android, React Native and Flutter SDKs, where the same
    * call also tries the install referrer before falling back to here.
+   *
+   * The Appspace ID is optional: the API key the SDK was set up with already
+   * says which Appspace this is, so `claimDeferredLink()` with no arguments is
+   * enough. Passing `appspaceId` still works; it must then be the key's own
+   * Appspace. A blank one is treated as not given.
    */
   async claimDeferredLink(options: {
-    appspaceId: string;
+    /** Optional. Defaults to the API key's Appspace. */
+    appspaceId?: string;
     /** Claim again even if an attempt was already recorded. For tests. */
     force?: boolean;
-  }): Promise<DeferredLink | null> {
-    if (!options.appspaceId || !options.appspaceId.trim()) {
-      throw new Error('Tolinku: appspaceId is required and must not be blank for claimDeferredLink.');
-    }
-
+  } = {}): Promise<DeferredLink | null> {
     if (!options.force && this.alreadyAttempted()) return null;
 
     const { link, settled } = await this.attemptSignals({ appspaceId: options.appspaceId });
@@ -76,8 +83,13 @@ export class Deferred {
     }
   }
 
-  /** Claim a deferred deep link by device signal matching */
-  async claimBySignals(options: ClaimBySignalsOptions): Promise<DeferredLink | null> {
+  /**
+   * Claim a deferred deep link by device signal matching.
+   *
+   * Every option is optional: the API key identifies the Appspace, and the
+   * signals are read from the browser unless overridden.
+   */
+  async claimBySignals(options: ClaimBySignalsOptions = {}): Promise<DeferredLink | null> {
     return (await this.attemptSignals(options)).link;
   }
 
@@ -94,8 +106,11 @@ export class Deferred {
     options: ClaimBySignalsOptions,
   ): Promise<{ link: DeferredLink | null; settled: boolean }> {
     try {
-      const link = await this.client.postPublic<DeferredLink>('/v1/api/deferred/claim-by-signals', {
-        appspace_id: options.appspaceId,
+      const appspaceId = override(options.appspaceId);
+      // Sent with the API key, so the server takes the key's Appspace when no
+      // appspace_id is given. An empty appspace_id would be read as a wrong one.
+      const link = await this.client.post<DeferredLink>('/v1/api/deferred/claim-by-signals', {
+        ...(appspaceId ? { appspace_id: appspaceId } : {}),
         timezone: override(options.timezone) || Intl.DateTimeFormat().resolvedOptions().timeZone,
         language: override(options.language) || navigator.language,
         screen_width: override(options.screenWidth) || window.screen.width,
@@ -107,7 +122,8 @@ export class Deferred {
     } catch (err) {
       // A 404 is the ordinary "nothing waiting for this device" outcome. Any other
       // status is a configuration problem worth naming: a 403 in particular means
-      // appspaceId is wrong, and a generic warning sends people looking elsewhere.
+      // appspaceId does not match the key, and a generic warning sends people
+      // looking elsewhere.
       const status = (err as { statusCode?: number; status?: number })?.statusCode
         ?? (err as { status?: number })?.status;
       if (status === 404) {
@@ -118,8 +134,9 @@ export class Deferred {
       if (status === 403) {
         console.warn(
           '[Tolinku] Failed to claim deferred link by signals: HTTP 403.',
-          'Check that appspaceId is your Appspace ID (copy it from the dashboard',
-          'under Settings), not your subdomain or slug.',
+          'The Appspace ID, the API key or the baseUrl domain don\'t belong to the same',
+          'Appspace (the server\'s reason follows). Usually: leave appspaceId out (the key',
+          'already says which Appspace this is), and use your own link domain as baseUrl.',
           err,
         );
         // Not settled: the caller can fix the id and the next run should try

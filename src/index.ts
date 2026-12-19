@@ -6,6 +6,7 @@ import { Deferred } from './deferred.js';
 import { Links } from './links.js';
 import { Banners } from './banners.js';
 import { Messages } from './messages.js';
+import { sendHello } from './hello.js';
 import type {
   TolinkuConfig,
   TrackProperties,
@@ -67,6 +68,12 @@ export class Tolinku {
     this.links = new Links(this.client);
     this.banners = new Banners(this.client);
     this.messages = new Messages(this.client);
+
+    // Debug mode only: check the key once and log one line saying whether it
+    // works. Fire and forget; sendHello never throws or rejects.
+    if (config.debug === true && config.sendHello !== false) {
+      void sendHello(this.client);
+    }
   }
 
   /**
