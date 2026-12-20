@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { Deferred } from '../src/deferred.js';
 import type { HttpClient } from '../src/client.js';
 import type { DeferredLink } from '../src/types.js';
+import { Tolinku } from '../src/index.js';
 
 function createMockClient(): HttpClient {
   return {
@@ -35,17 +36,17 @@ describe('Deferred', () => {
       appspace_id: 'app-1',
       referrer_id: 'user-abc',
     };
-    (client.getPublic as ReturnType<typeof vi.fn>).mockResolvedValue(link);
+    (client.get as ReturnType<typeof vi.fn>).mockResolvedValue(link);
 
     const result = await deferred.claimByToken('token-xyz');
 
-    expect(client.getPublic).toHaveBeenCalledWith('/v1/api/deferred/claim', { token: 'token-xyz' });
+    expect(client.get).toHaveBeenCalledWith('/v1/api/deferred/claim', { token: 'token-xyz' });
     expect(result).toEqual(link);
   });
 
   it('should return null and warn on claimByToken error', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    (client.getPublic as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('Network error'));
+    (client.get as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('Network error'));
 
     const result = await deferred.claimByToken('bad-token');
 
@@ -61,7 +62,7 @@ describe('Deferred', () => {
       deep_link_path: '/onboarding',
       appspace_id: 'app-1',
     };
-    (client.postPublic as ReturnType<typeof vi.fn>).mockResolvedValue(link);
+    (client.post as ReturnType<typeof vi.fn>).mockResolvedValue(link);
 
     const result = await deferred.claimBySignals({
       appspaceId: 'app-1',
@@ -71,7 +72,7 @@ describe('Deferred', () => {
       screenHeight: 1080,
     });
 
-    expect(client.postPublic).toHaveBeenCalledWith('/v1/api/deferred/claim-by-signals', {
+    expect(client.post).toHaveBeenCalledWith('/v1/api/deferred/claim-by-signals', {
       appspace_id: 'app-1',
       timezone: 'America/New_York',
       language: 'en-US',
@@ -88,11 +89,11 @@ describe('Deferred', () => {
       deep_link_path: '/home',
       appspace_id: 'app-2',
     };
-    (client.postPublic as ReturnType<typeof vi.fn>).mockResolvedValue(link);
+    (client.post as ReturnType<typeof vi.fn>).mockResolvedValue(link);
 
     await deferred.claimBySignals({ appspaceId: 'app-2' });
 
-    const [, body] = (client.postPublic as ReturnType<typeof vi.fn>).mock.calls[0];
+    const [, body] = (client.post as ReturnType<typeof vi.fn>).mock.calls[0];
     expect(body.appspace_id).toBe('app-2');
     // Should use Intl defaults
     expect(typeof body.timezone).toBe('string');
@@ -103,7 +104,7 @@ describe('Deferred', () => {
 
   it('should return null and warn on claimBySignals error', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    (client.postPublic as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('Server error'));
+    (client.post as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('Server error'));
 
     const result = await deferred.claimBySignals({ appspaceId: 'app-1' });
 
@@ -116,7 +117,7 @@ describe('Deferred', () => {
 
   it('should stay silent on 404, which only means nothing was waiting', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    (client.postPublic as ReturnType<typeof vi.fn>).mockRejectedValue(
+    (client.post as ReturnType<typeof vi.fn>).mockRejectedValue(
       Object.assign(new Error('Not found'), { statusCode: 404 }),
     );
 
@@ -128,9 +129,9 @@ describe('Deferred', () => {
     expect(warnSpy).not.toHaveBeenCalled();
   });
 
-  it('should name appspaceId as the likely cause on 403', async () => {
+  it('should name appspaceId and baseUrl as the likely causes on 403', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    (client.postPublic as ReturnType<typeof vi.fn>).mockRejectedValue(
+    (client.post as ReturnType<typeof vi.fn>).mockRejectedValue(
       Object.assign(new Error('Unknown appspace_id'), { statusCode: 403 }),
     );
 
@@ -143,32 +144,97 @@ describe('Deferred', () => {
     // what made it cost days to diagnose. The warning has to say so.
     expect(message).toContain('403');
     expect(message).toContain('appspaceId');
-    expect(message).toContain('Settings');
+    expect(message).toContain('baseUrl');
   });
 
   // -- Device pixel ratio --
 
   it('should send devicePixelRatio automatically', async () => {
-    (client.postPublic as ReturnType<typeof vi.fn>).mockResolvedValue({
+    (client.post as ReturnType<typeof vi.fn>).mockResolvedValue({
       deep_link_path: '/x',
       appspace_id: 'app-1',
     });
 
     await deferred.claimBySignals({ appspaceId: 'app-1' });
 
-    const body = (client.postPublic as ReturnType<typeof vi.fn>).mock.calls[0][1];
+    const body = (client.post as ReturnType<typeof vi.fn>).mock.calls[0][1];
     expect(body.device_pixel_ratio).toBe(window.devicePixelRatio || 1);
   });
 
   it('should let the caller override devicePixelRatio', async () => {
-    (client.postPublic as ReturnType<typeof vi.fn>).mockResolvedValue({
+    (client.post as ReturnType<typeof vi.fn>).mockResolvedValue({
       deep_link_path: '/x',
       appspace_id: 'app-1',
     });
 
     await deferred.claimBySignals({ appspaceId: 'app-1', devicePixelRatio: 3 });
 
-    const body = (client.postPublic as ReturnType<typeof vi.fn>).mock.calls[0][1];
+    const body = (client.post as ReturnType<typeof vi.fn>).mock.calls[0][1];
     expect(body.device_pixel_ratio).toBe(3);
+  });
+});
+
+/**
+ * The deferred calls carry the publishable key, so the server can take the
+ * Appspace from it and appspaceId can be left out. A missing or wrong Appspace ID
+ * was the most common reason a deferred claim failed silently.
+ */
+describe('Deferred calls with the API key', () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      json: async () => ({ deep_link_path: '/x', appspace_id: 'app-1' }),
+    } as unknown as Response);
+    vi.stubGlobal('fetch', fetchMock);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  const realDeferred = () =>
+    new Tolinku({ apiKey: 'tolk_pub_key_1', baseUrl: 'https://api.example.com' }).deferred;
+
+  it('claimBySignals sends X-API-Key and omits appspace_id when not given', async () => {
+    await realDeferred().claimBySignals();
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('https://api.example.com/v1/api/deferred/claim-by-signals');
+    expect(init.headers['X-API-Key']).toBe('tolk_pub_key_1');
+    expect(JSON.parse(init.body)).not.toHaveProperty('appspace_id');
+  });
+
+  it('claimBySignals still sends appspace_id when given, with the key', async () => {
+    await realDeferred().claimBySignals({ appspaceId: 'app-1' });
+
+    const [, init] = fetchMock.mock.calls[0];
+    expect(init.headers['X-API-Key']).toBe('tolk_pub_key_1');
+    expect(JSON.parse(init.body).appspace_id).toBe('app-1');
+  });
+
+  it('claimByToken sends X-API-Key', async () => {
+    await realDeferred().claimByToken('tok');
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('https://api.example.com/v1/api/deferred/claim?token=tok');
+    expect(init.headers['X-API-Key']).toBe('tolk_pub_key_1');
+  });
+
+  it('claimDeferredLink sends X-API-Key and no appspace_id', async () => {
+    const mem = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => mem.get(k) ?? null,
+      setItem: (k: string, v: string) => { mem.set(k, v); },
+    });
+    await realDeferred().claimDeferredLink({ force: true });
+
+    const [, init] = fetchMock.mock.calls[0];
+    expect(init.headers['X-API-Key']).toBe('tolk_pub_key_1');
+    expect(JSON.parse(init.body)).not.toHaveProperty('appspace_id');
   });
 });
